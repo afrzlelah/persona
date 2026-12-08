@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const model = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").replace(/[^a-zA-Z0-9._-]/g, "") || "gemini-3.5-flash-lite";
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) throw new Error("GEMINI_API_KEY belum diatur di lingkungan server.");
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": apiKey }, cache: "no-store",
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTIONS }] },
@@ -54,7 +54,11 @@ export async function POST(request: Request) {
       } catch { /* Keep the original error response if the failure status cannot be saved. */ }
     }
     const status = error instanceof Error && error.message === "UNAUTHORIZED" ? 401 : 500;
-    const message = error instanceof Error ? error.message : "Pesan gagal diproses.";
+    const message = error instanceof Error
+      ? error.message
+      : typeof error === "object" && error !== null && "message" in error && typeof error.message === "string"
+        ? error.message
+        : "Pesan gagal diproses.";
     return NextResponse.json({ error: message }, { status });
   }
 }
