@@ -4,18 +4,21 @@ import { ArrowUpRight, CalendarDays, Clock3, MapPin, Sparkles } from "lucide-rea
 import Link from "next/link";
 
 type Event = { id: string; summary?: string; location?: string; description?: string; start?: { date?: string; dateTime?: string }; end?: { date?: string; dateTime?: string }; htmlLink?: string };
+type DueCard = { id: string; question: string; note?: { title?: string; subject?: string } | null };
 const humanDate = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const humanTime = (event: Event) => event.start?.dateTime ? new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" }).format(new Date(event.start.dateTime)) : "Seharian";
 
 export function TodayDashboard() {
   const [events, setEvents] = useState<Event[]>([]);
   const [deadlines, setDeadlines] = useState<Event[]>([]);
+  const [relearnDue, setRelearnDue] = useState<DueCard[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  useEffect(() => { void fetch("/api/today").then(async (r) => { const result = await r.json(); if (!r.ok) throw new Error(result.error); setEvents(result.events); setDeadlines(result.deadlines); }).catch((e) => setError(e.message || "Gagal membaca kalender.")).finally(() => setLoading(false)); }, []);
+  useEffect(() => { void fetch("/api/today").then(async (r) => { const result = await r.json(); if (!r.ok) throw new Error(result.error); setEvents(result.events); setDeadlines(result.deadlines); setRelearnDue(result.relearnDue ?? []); }).catch((e) => setError(e.message || "Gagal membaca kalender.")).finally(() => setLoading(false)); }, []);
   const now = new Date();
   return <><header className="page-header"><div><p className="eyebrow">HARI INI</p><h1>Ruang untuk fokus.</h1><p className="muted">{humanDate.format(now)}</p></div><Link className="outline-link" href="/inbox">Tambah agenda <ArrowUpRight size={15}/></Link></header>
     {error && <div className="notice error-notice">{error}</div>}
+    {relearnDue.length > 0 && <section className="content-card relearn-today"><div className="card-title-row"><div><span className="small-icon green"><Sparkles size={17}/></span><h2>Re-learn jatuh tempo</h2></div><span className="count-pill">{relearnDue.length} pertanyaan</span></div><div className="event-list">{relearnDue.slice(0,4).map((card)=><div className="event-row" key={card.id}><div className="event-time"><strong>Hari ini</strong></div><div className="event-main"><strong>{card.note?.title || "Catatan kuliah"}</strong><span className="event-sub">{card.note?.subject || "Pertanyaan inti"}</span></div></div>)}</div><Link className="outline-link" href="/relearn">Mulai sesi Re-learn</Link></section>}
     <div className="today-grid"><section className="content-card agenda-card"><div className="card-title-row"><div><span className="small-icon purple"><CalendarDays size={17}/></span><h2>Agenda hari ini</h2></div><span className="count-pill">{events.length} agenda</span></div>{loading ? <p className="muted">Membaca Google Calendar…</p> : events.length ? <div className="event-list">{events.map((event) => <EventRow key={event.id} event={event}/>)}</div> : <div className="empty-card"><div className="empty-illustration"><span>☀</span></div><strong>Hari ini masih terbuka.</strong><p>Semoga bisa dipakai untuk hal baik.</p></div>}</section>
     <section className="content-card deadline-card"><div className="card-title-row"><div><span className="small-icon amber"><Clock3 size={17}/></span><h2>Deadline terdekat</h2></div><Sparkles size={16} className="faint-icon"/></div>{loading ? <p className="muted">Mencari tenggat…</p> : deadlines.length ? <div className="event-list">{deadlines.slice(0,5).map((event) => <EventRow key={event.id} event={event} compact/>)}</div> : <div className="deadline-empty"><span>✳</span><p>Belum ada deadline dalam 90 hari ke depan.</p></div>}</section></div></>;
 }

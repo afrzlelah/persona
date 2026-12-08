@@ -1,7 +1,9 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { decryptSecret } from "@/lib/crypto";
 import { jakartaToday } from "@/lib/dates.mjs";
+import { dueCountsByDate, planDailyEventChanges } from "@/lib/relearn-schedule.mjs";
 
 export type ReminderRule = { label: string; daysBefore?: number; at?: string; minutesBefore?: number };
 export type ReminderRules = Record<"rapat_acara" | "tugas_kuliah" | "lomba_deadline", ReminderRule[]>;
@@ -161,6 +163,96 @@ export async function listCalendarEvents(userId: string, start: Date, end: Date)
 
 export async function isCalendarConnected(userId: string) {
   try { await getRefreshToken(userId); return true; } catch { return false; }
+}
+
+async function ensureRelearnCalendar(userId: string) {
+  const admin = createSupabaseAdminClient();
+  const { data: settings, error } = await admin.from("settings").select("relearn_calendar_id").eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  if (settings?.relearn_calendar_id) return settings.relearn_calendar_id as string;
+
+  const calendars = await calendarRequest(userId, "/users/me/calendarList?maxResults=250");
+  const existing = (calendars.items ?? []).find((item: any) => item.summary === "Re-learn" && item.accessRole === "owner");
+  const created = existing ?? await calendarRequest(userId, "/calendars", {
+    method: "POST", body: JSON.stringify({ summary: "Re-learn", timeZone: "Asia/Jakarta" }),
+  });
+  if (!created.id) throw new Error("Google Calendar tidak mengembalikan ID kalender Re-learn.");
+  const { error: saveError } = settings
+    ? await admin.from("settings").update({ relearn_calendar_id: created.id }).eq("user_id", userId)
+    : await admin.from("settings").upsert({ user_id: userId, timezone: "Asia/Jakarta", relearn_calendar_id: created.id });
+  if (saveError) throw saveError;
+  return created.id as string;
+}
+
+function relearnEventResource(eventDate: string, time: string, count: number, eventId: string) {
+  const startAt = new Date(`${eventDate}T${time}:00+07:00`);
+  const endAt = new Date(startAt.getTime() + 15 * 60_000);
+  return {
+    id: eventId,
+    summary: `Re-learn · ${count} pertanyaan`,
+    description: `${count} pertanyaan Re-learn jatuh tempo. Buka aplikasi Rizal untuk memulai sesi.`,
+    start: { dateTime: formatJakartaDateTime(startAt), timeZone: "Asia/Jakarta" },
+    end: { dateTime: formatJakartaDateTime(endAt), timeZone: "Asia/Jakarta" },
+    reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 0 }] },
+    extendedProperties: { private: { source: "ruang-rizal-relearn", eventDate } },
+  };
+}
+
+export async function syncRelearnCalendarEvents(userId: string, forceUpdate = false) {
+  const admin = createSupabaseAdminClient();
+  const [{ data: cards, error: cardsError }, { data: existing, error: existingError }, { data: settings, error: settingsError }] = await Promise.all([
+    admin.from("recall_card").select("next_due").eq("user_id", userId),
+    admin.from("relearn_daily_event").select("event_date,event_id,due_count").eq("user_id", userId),
+    admin.from("settings").select("relearn_time").eq("user_id", userId).maybeSingle(),
+  ]);
+  if (cardsError) throw cardsError;
+  if (existingError) throw existingError;
+  if (settingsError) throw settingsError;
+
+  const today = jakartaToday();
+  const desired = dueCountsByDate(cards ?? [], today);
+  const changes = planDailyEventChanges(existing ?? [], desired, forceUpdate);
+  if (!changes.length) return { created: 0, updated: 0, deleted: 0 };
+
+  const calendarId = await ensureRelearnCalendar(userId);
+  const time = String(settings?.relearn_time || "19:00").slice(0, 5);
+  let created = 0;
+  let updated = 0;
+  let deleted = 0;
+
+  for (const change of changes) {
+    const eventId = change.event_id || createHash("sha256").update(`${userId}:${change.event_date}`).digest("hex").slice(0, 32);
+    const path = `/calendars/${encodeURIComponent(calendarId)}/events/${eventId}`;
+    if (change.action === "delete") {
+      try { await calendarRequest(userId, path, { method: "DELETE" }); }
+      catch (error) {
+        const message = error instanceof Error ? error.message.toLowerCase() : "";
+        if (!message.includes("not found") && !message.includes("404")) throw error;
+      }
+      const { error } = await admin.from("relearn_daily_event").delete().eq("user_id", userId).eq("event_date", change.event_date);
+      if (error) throw error;
+      deleted += 1;
+      continue;
+    }
+
+    const resource = relearnEventResource(change.event_date, time, change.due_count, eventId);
+    if (change.action === "create") {
+      try {
+        await calendarRequest(userId, `/calendars/${encodeURIComponent(calendarId)}/events`, { method: "POST", body: JSON.stringify(resource) });
+      } catch (error) {
+        const message = error instanceof Error ? error.message.toLowerCase() : "";
+        if (!message.includes("duplicate") && !message.includes("already exists")) throw error;
+        await calendarRequest(userId, path, { method: "PUT", body: JSON.stringify(resource) });
+      }
+      created += 1;
+    } else {
+      await calendarRequest(userId, path, { method: "PUT", body: JSON.stringify(resource) });
+      updated += 1;
+    }
+    const { error } = await admin.from("relearn_daily_event").upsert({ user_id: userId, event_date: change.event_date, event_id: eventId, due_count: change.due_count, updated_at: new Date().toISOString() }, { onConflict: "user_id,event_date" });
+    if (error) throw error;
+  }
+  return { created, updated, deleted };
 }
 
 export function todayRange() {

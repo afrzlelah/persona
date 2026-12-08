@@ -11,9 +11,9 @@ Buka `/handwriting-test` setelah login untuk membandingkan satu foto catatan nya
 Butuh Node.js 20.9 atau lebih baru dan sebuah proyek Supabase.
 
 1. Salin `.env.example` menjadi `.env.local`, lalu isi variabel di bawah.
-2. Jalankan migrasi `supabase/migrations/202612080001_phase1.sql` pada SQL Editor proyek Supabase.
+2. Jalankan berurutan migrasi `supabase/migrations/202612080001_phase1.sql`, `202612080002_authenticated_table_grants.sql`, dan `202612080003_study_notes_relearn.sql` pada SQL Editor proyek Supabase.
 3. Tambahkan email Google Rizal yang sudah dinormalisasi huruf kecil ke `public.allowed_emails`, misalnya `insert into public.allowed_emails(email) values ('rizal@example.com');`.
-4. Konfigurasikan Google provider di Supabase Auth dan Google OAuth client sesuai bagian **Login Google dan Calendar**.
+4. Konfigurasikan Google provider di Supabase Auth dan Google OAuth client sesuai bagian **Login Google dan Calendar**. Untuk foto catatan, migrasi membuat bucket privat `study-notes`; tidak perlu membuat bucket manual.
 5. Jalankan `npm install`, `npm test`, lalu `npm run dev`.
 6. Buka `http://localhost:3000`.
 
@@ -24,7 +24,7 @@ Butuh Node.js 20.9 atau lebih baru dan sebuah proyek Supabase.
 | `NEXT_PUBLIC_SUPABASE_URL` | URL proyek Supabase; publik karena browser perlu mengetahui endpoint. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable/anon key Supabase; akses database tetap dibatasi oleh RLS. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Akses server-only untuk menyimpan kredensial Google terenkripsi. Jangan pernah memberi prefix `NEXT_PUBLIC_`. |
-| `GEMINI_API_KEY` | Kunci Gemini untuk ekstraksi di server. Jangan kirim ke browser. |
+| `GEMINI_API_KEY` | Kunci Gemini untuk ekstraksi agenda, transkripsi catatan, dan usulan pertanyaan atas permintaan Rizal. Hanya dibaca di server. |
 | `GEMINI_MODEL` | Opsional; default `gemini-3.5-flash-lite`, model stabil yang mendukung structured output dan extraction. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth web client Google untuk koneksi Calendar server-side. |
 | `GOOGLE_REDIRECT_URI` | Callback Calendar, default `http://localhost:3000/api/google/callback`. |
@@ -51,10 +51,17 @@ Google OAuth consent screen yang masih berstatus **Testing** dapat menerbitkan r
 - **Reminder Calendar**: API menerima maksimal 5 override per event, metode `popup`, offset 0 sampai 40.320 menit. Default memakai 2–3 pengingat sehingga muat. Jadwal jam lokal diubah ke offset sebelum event. Pada all-day event, waktu pagi hari-H berada setelah awal event tengah malam; karena offset API hanya sebelum/saat awal event, aplikasi membuat satu event pengingat pendamping pada jam lokal yang diminta. Event pendamping disembunyikan dari daftar agenda aplikasi, tetapi terlihat di Google Calendar. Semua pop-up memerlukan notifikasi Google Calendar diaktifkan pada iPhone.
 - **Vercel**: cocok untuk deploy Next.js; seluruh rahasia harus ditambahkan sebagai environment variables server. Perubahan variable berlaku pada deployment berikutnya. Variabel `NEXT_PUBLIC_*` memang ikut bundle browser, sehingga hanya dipakai untuk URL dan anon/publishable key.
 - **PWA**: manifest, ikon SVG, registrasi service worker, cache shell ringan dan fallback halaman login. API, sesi, teks pesan, dan agenda tidak dicache offline. Untuk memasang: buka URL HTTPS di Safari iPhone → Share → Add to Home Screen. Web Push tidak dipakai; reminder tetap dikirim oleh Google Calendar.
+- **Foto catatan privat**: foto asli diunggah ke bucket `study-notes` yang privat. Server yang memeriksa login menerbitkan URL upload satu kali dan URL baca sementara; kunci service role tidak pernah diberikan ke browser. Foto asli tidak dibuang otomatis. Transkripsi memakai salinan JPEG terkompresi, lalu hasilnya dapat dikoreksi sebelum disimpan.
+- **Pertanyaan inti**: AI hanya dipanggil saat Rizal meminta transkripsi atau usulan. Catatan diperlakukan sebagai data, bukan instruksi; AI mengusulkan pertanyaan tanpa jawaban, dan Rizal memilih serta dapat mengeditnya. Catatan yang diketik tidak memerlukan AI.
+- **Spaced repetition**: setiap kartu mulai di tahap 1. Saat ditandai “Ingat”, kartu naik satu tahap; “Lupa” kembali ke tahap 1. Tanggal jatuh tempo dihitung dalam WIB dari interval yang tersimpan di Pengaturan. Log review hanya menerima tambah dan baca; pengubahan tahap disimpan pada kartu.
+- **Kalender Re-learn**: sesudah kartu pertama dibuat, server membuat atau memakai kalender sekunder bernama “Re-learn”. Satu event 15 menit per tanggal mewakili semua pertanyaan yang jatuh tempo hari itu, dengan popup pada jam pilihan. Server memperbarui jumlah pada event ketika jadwal kartu berubah dan menghapus event harian jika jumlahnya nol. Integrasi memakai scope Calendar yang sama dengan Fase 1.
+- **Pencarian catatan**: judul, mata kuliah/topik, dan transkripsi disimpan dalam kolom pencarian Postgres dan dicari lewat full-text search Supabase. Foto tetap privat dan tidak masuk ke hasil pencarian teks.
 
 ## Tes
 
 `npm test` mencakup penghitungan tanggal WIB relatif (`besok`, `lusa`, dan hari pekan), validasi schema, rapat dengan jam, acara tanpa jam, tugas bertenggat, dua agenda dalam satu pesan, serta pesan tanpa jadwal.
+
+Tes Re-learn tambahan menguji penghitungan jatuh tempo lintas hari/tahun WIB, transisi tahap Ingat/Lupa, penggabungan kartu terlambat ke daftar hari ini, serta pembuatan, pembaruan, dan penghapusan satu event harian saat jumlah kartu berubah.
 
 ## Deploy dan checklist koneksi
 
@@ -75,6 +82,10 @@ Kredensial cloud dan akun Google pribadi tidak tersedia di lingkungan repository
 - [Supabase Google sign-in](https://supabase.com/docs/guides/auth/social-login/auth-google)
 - [Supabase SSR auth](https://supabase.com/docs/guides/auth/server-side)
 - [Supabase Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
+- [Supabase Storage: upload dengan signed URL](https://supabase.com/docs/reference/javascript/storage-from-createsigneduploadurl)
+- [Supabase Storage: signed download URL](https://supabase.com/docs/reference/javascript/storage-from-createsignedurl)
+- [Google Calendar API: membuat kalender sekunder](https://developers.google.com/workspace/calendar/api/v3/reference/calendars/insert)
+- [Google Calendar API: memperbarui event](https://developers.google.com/workspace/calendar/api/v3/reference/events/update)
 - [Gemini structured output](https://ai.google.dev/gemini-api/docs/structured-output)
 - [Gemini 3.5 Flash-Lite model](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite)
 - [Vercel environment variables](https://vercel.com/docs/environment-variables)
