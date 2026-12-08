@@ -81,7 +81,16 @@ async function calendarRequest(userId: string, path: string, init: RequestInit =
     ...init, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...init.headers }, cache: "no-store",
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(typeof body.error?.message === "string" ? body.error.message : `Google Calendar merespons ${response.status}.`);
+  if (!response.ok) {
+    const apiError = body.error;
+    const details = Array.isArray(apiError?.errors)
+      ? apiError.errors.map((item: { reason?: unknown; message?: unknown }) =>
+          [item.reason, item.message].filter((value): value is string => typeof value === "string").join(": "),
+        ).filter(Boolean).join("; ")
+      : "";
+    const message = typeof apiError?.message === "string" ? apiError.message : `Google Calendar merespons ${response.status}.`;
+    throw new Error(details ? `${message} (${details})` : message);
+  }
   return body;
 }
 
@@ -104,14 +113,16 @@ export async function createCalendarEvent(userId: string, agenda: Record<string,
     .filter((reminder) => !allDay || reminder.scheduledAt.getTime() <= start.getTime())
     .map((reminder) => ({ ...reminder, minutes: reminder.scheduledAt.getTime() > start.getTime() ? 0 : reminder.minutes }));
   const laterReminders = reminders.filter((reminder) => reminder.scheduledAt.getTime() > start.getTime());
+  const endUnspecified = !allDay && !agenda.ends_at;
+  const compatibilityEnd = formatJakartaDateTime(new Date(start.getTime() + 60 * 60_000));
   const resource: Record<string, unknown> = {
     id,
     summary: agenda.title,
     location: agenda.location || undefined,
     description: [agenda.notes, `Jenis: ${agenda.type.replaceAll("_", " ")}`, "Dibuat setelah konfirmasi di Inbox Rizal."].filter(Boolean).join("\n\n"),
-    start: allDay ? { date: startDate, timeZone: "Asia/Jakarta" } : { dateTime: agenda.starts_at, timeZone: "Asia/Jakarta" },
-    end: allDay ? { date: shiftDate(startDate, -1), timeZone: "Asia/Jakarta" } : { dateTime: agenda.ends_at ?? agenda.starts_at, timeZone: "Asia/Jakarta" },
-    ...(!allDay && !agenda.ends_at ? { endTimeUnspecified: true } : {}),
+    start: allDay ? { date: startDate } : { dateTime: agenda.starts_at, timeZone: "Asia/Jakarta" },
+    end: allDay ? { date: shiftDate(startDate, -1) } : { dateTime: agenda.ends_at ?? compatibilityEnd, timeZone: "Asia/Jakarta" },
+    ...(endUnspecified ? { endTimeUnspecified: true } : {}),
     reminders: { useDefault: false, overrides: standardReminders.map(({ method, minutes }) => ({ method, minutes })) },
   };
   const result = await insertOrGetEvent(userId, id, resource);
@@ -124,7 +135,7 @@ export async function createCalendarEvent(userId: string, agenda: Record<string,
         summary: `Pengingat: ${agenda.title}`,
         description: `Pengingat otomatis untuk agenda seharian “${agenda.title}”. Notifikasi ini dibuat setelah Rizal menyetujui agenda di Inbox.`,
         start: { dateTime: formatJakartaDateTime(reminder.scheduledAt), timeZone: "Asia/Jakarta" },
-        end: { dateTime: formatJakartaDateTime(reminder.scheduledAt), timeZone: "Asia/Jakarta" },
+        end: { dateTime: formatJakartaDateTime(new Date(reminder.scheduledAt.getTime() + 60_000)), timeZone: "Asia/Jakarta" },
         endTimeUnspecified: true,
         reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 0 }] },
       });
