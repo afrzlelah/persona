@@ -1,0 +1,77 @@
+# Ruang Rizal — Fase 1
+
+Aplikasi web pribadi berbahasa Indonesia untuk mengubah pesan pengumuman menjadi agenda yang dikonfirmasi Rizal sebelum dikirim ke Google Calendar. Zona waktu aplikasi adalah `Asia/Jakarta` (WIB). Fase ini hanya mencakup Inbox, ekstraksi, konfirmasi, Google Calendar, Hari Ini, aturan reminder, dan PWA.
+
+## Jalankan lokal
+
+Butuh Node.js 20.9 atau lebih baru dan sebuah proyek Supabase.
+
+1. Salin `.env.example` menjadi `.env.local`, lalu isi variabel di bawah.
+2. Jalankan migrasi `supabase/migrations/202612080001_phase1.sql` pada SQL Editor proyek Supabase.
+3. Tambahkan email Google Rizal yang sudah dinormalisasi huruf kecil ke `public.allowed_emails`, misalnya `insert into public.allowed_emails(email) values ('rizal@example.com');`.
+4. Konfigurasikan Google provider di Supabase Auth dan Google OAuth client sesuai bagian **Login Google dan Calendar**.
+5. Jalankan `npm install`, `npm test`, lalu `npm run dev`.
+6. Buka `http://localhost:3000`.
+
+### Variabel lingkungan
+
+| Variabel | Kegunaan |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | URL proyek Supabase; publik karena browser perlu mengetahui endpoint. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable/anon key Supabase; akses database tetap dibatasi oleh RLS. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Akses server-only untuk menyimpan kredensial Google terenkripsi. Jangan pernah memberi prefix `NEXT_PUBLIC_`. |
+| `GEMINI_API_KEY` | Kunci Gemini untuk ekstraksi di server. Jangan kirim ke browser. |
+| `GEMINI_MODEL` | Opsional; default `gemini-3.5-flash-lite`, model stabil yang mendukung structured output dan extraction. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth web client Google untuk koneksi Calendar server-side. |
+| `GOOGLE_REDIRECT_URI` | Callback Calendar, default `http://localhost:3000/api/google/callback`. |
+| `APP_ENCRYPTION_KEY` | Kunci 32 byte untuk enkripsi AES-256-GCM refresh token Calendar; 64 digit hex. Buat dengan `openssl rand -hex 32`. |
+| `NEXT_PUBLIC_APP_URL` | URL aplikasi, default `http://localhost:3000`. Set ke domain HTTPS saat deploy. |
+
+Simpan rahasia pada `.env.local` yang diabaikan Git. Untuk Vercel, masukkan variabel dalam Project Settings → Environment Variables dan deploy ulang setelah mengubah nilainya.
+
+## Login Google dan Calendar
+
+Login identitas menggunakan Supabase Auth Google OAuth. Di Supabase Dashboard, aktifkan Google provider. Buat OAuth client tipe Web di Google Cloud Console, masukkan Client ID/Secret di Supabase, tambahkan URL aplikasi sebagai origin, dan masukkan callback Supabase (`https://<project-ref>.supabase.co/auth/v1/callback`) sebagai redirect URI. Daftar email yang boleh login diatur hanya melalui tabel `allowed_emails`; callback menolak sesi yang tidak cocok.
+
+Koneksi Calendar dilakukan terpisah di Pengaturan agar izin kalender diminta secara jelas. Gunakan Google OAuth Web client yang sama (atau client khusus), aktifkan Google Calendar API, dan daftarkan `GOOGLE_REDIRECT_URI` sebagai Authorized redirect URI. Aplikasi meminta `calendar` scope dan akses offline. Refresh token dienkripsi dengan AES-GCM sebelum disimpan di `google_credentials`; hanya server dengan service role yang dapat membaca tabel itu. Hubungkan akun Calendar yang sama dengan akun login.
+
+Google OAuth consent screen yang masih berstatus **Testing** dapat menerbitkan refresh token yang kedaluwarsa dalam 7 hari untuk scope Calendar. Untuk penggunaan terus-menerus, selesaikan konfigurasi/publikasi consent screen yang sesuai di Google Cloud; akun pribadi juga dapat menambahkan dirinya sebagai test user saat konfigurasi masih diuji.
+
+## Keputusan teknis penting
+
+- **Next.js App Router + TypeScript**: satu aplikasi responsif untuk browser laptop dan iPhone, serta server route untuk menyimpan rahasia dan memanggil API.
+- **Supabase Auth + Postgres**: sesi disimpan via cookie SSR. Setiap data milik pengguna memakai `user_id` dan RLS; allowlist hanya dapat dibaca oleh email yang cocok. Kredensial Calendar disimpan di tabel yang tidak punya grant untuk browser.
+- **Google Calendar OAuth langsung dari server**: memisahkan login Google dari izin menulis kalender; memakai `access_type=offline` agar server dapat memperbarui access token. Akun Calendar harus sama dengan akun login.
+- **Gemini Structured Output**: memakai model stabil `gemini-3.5-flash-lite`; pengumuman dikirim sebagai data tidak tepercaya, tidak ada tool/function calling, tanggal acuan WIB ikut dikirim eksplisit, hasil di-parse lalu divalidasi Zod. Inbox asli disimpan sebelum ekstraksi. Kalender hanya dipanggil setelah tombol persetujuan.
+- **Tanggal dan jam yang tidak jelas**: field kosong disertai `uncertain_fields`, ditampilkan di kartu, dan tanggal wajib diperbaiki sebelum simpan. Acara tanpa jam dibuat sebagai all-day event. Jika jam selesai tidak disebut, Google Calendar diberi `endTimeUnspecified: true` dengan nilai akhir kompatibilitas yang sama seperti waktu mulai.
+- **Reminder Calendar**: API menerima maksimal 5 override per event, metode `popup`, offset 0 sampai 40.320 menit. Default memakai 2–3 pengingat sehingga muat. Jadwal jam lokal diubah ke offset sebelum event. Pada all-day event, waktu pagi hari-H berada setelah awal event tengah malam; karena offset API hanya sebelum/saat awal event, aplikasi membuat satu event pengingat pendamping pada jam lokal yang diminta. Event pendamping disembunyikan dari daftar agenda aplikasi, tetapi terlihat di Google Calendar. Semua pop-up memerlukan notifikasi Google Calendar diaktifkan pada iPhone.
+- **Vercel**: cocok untuk deploy Next.js; seluruh rahasia harus ditambahkan sebagai environment variables server. Perubahan variable berlaku pada deployment berikutnya. Variabel `NEXT_PUBLIC_*` memang ikut bundle browser, sehingga hanya dipakai untuk URL dan anon/publishable key.
+- **PWA**: manifest, ikon SVG, registrasi service worker, cache shell ringan dan fallback halaman login. API, sesi, teks pesan, dan agenda tidak dicache offline. Untuk memasang: buka URL HTTPS di Safari iPhone → Share → Add to Home Screen. Web Push tidak dipakai; reminder tetap dikirim oleh Google Calendar.
+
+## Tes
+
+`npm test` mencakup penghitungan tanggal WIB relatif (`besok`, `lusa`, dan hari pekan), validasi schema, rapat dengan jam, acara tanpa jam, tugas bertenggat, dua agenda dalam satu pesan, serta pesan tanpa jadwal.
+
+## Deploy dan checklist koneksi
+
+1. Buat proyek Supabase, jalankan migrasi, isi allowlist email lowercase, dan aktifkan Google provider untuk login.
+2. Di Google Cloud, aktifkan Calendar API; atur origin dan dua redirect URI (Supabase Auth dan callback aplikasi). Isi secrets di environment server.
+3. Deploy ke Vercel, atur environment variables Production/Preview yang diperlukan, daftarkan URL deploy sebagai OAuth origin/redirect yang relevan, lalu redeploy.
+4. Login sebagai email allowlist, buka Pengaturan, hubungkan Google Calendar, lalu aktifkan notifikasi Google Calendar pada iPhone.
+5. Tempel pesan uji nyata di Inbox, periksa tanggal dan field tidak pasti, ubah bila perlu, lalu setujui. Pastikan event beserta pengingat terlihat di Google Calendar.
+
+Kredensial cloud dan akun Google pribadi tidak tersedia di lingkungan repository ini, sehingga deployment serta verifikasi notifikasi di perangkat tetap perlu dilakukan setelah konfigurasi akun.
+
+## Dokumentasi resmi yang menjadi acuan
+
+- [Google Calendar API: Events insert](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert)
+- [Google Calendar API: Events resource](https://developers.google.com/workspace/calendar/api/v3/reference/events)
+- [Google Calendar reminders](https://developers.google.com/workspace/calendar/api/concepts/reminders)
+- [Google OAuth web server apps](https://developers.google.com/identity/protocols/oauth2/web-server)
+- [Supabase Google sign-in](https://supabase.com/docs/guides/auth/social-login/auth-google)
+- [Supabase SSR auth](https://supabase.com/docs/guides/auth/server-side)
+- [Supabase Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
+- [Gemini structured output](https://ai.google.dev/gemini-api/docs/structured-output)
+- [Gemini 3.5 Flash-Lite model](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite)
+- [Vercel environment variables](https://vercel.com/docs/environment-variables)
+- [Apple Support: add a website to the iPhone Home Screen](https://support.apple.com/guide/iphone/bookmark-a-website-iph42ab2f3a7/27/ios/27)

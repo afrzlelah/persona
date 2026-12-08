@@ -1,0 +1,26 @@
+"use client";
+import { useEffect, useState } from "react";
+import { ArrowUpRight, CalendarDays, Clock3, MapPin, Sparkles } from "lucide-react";
+import Link from "next/link";
+
+type Event = { id: string; summary?: string; location?: string; description?: string; start?: { date?: string; dateTime?: string }; end?: { date?: string; dateTime?: string }; htmlLink?: string };
+const humanDate = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const humanTime = (event: Event) => event.start?.dateTime ? new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" }).format(new Date(event.start.dateTime)) : "Seharian";
+
+export function TodayDashboard() {
+  const [events, setEvents] = useState<Event[]>([]);
+  const [deadlines, setDeadlines] = useState<Event[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  useEffect(() => { void fetch("/api/today").then(async (r) => { const result = await r.json(); if (!r.ok) throw new Error(result.error); setEvents(result.events); setDeadlines(result.deadlines); }).catch((e) => setError(e.message || "Gagal membaca kalender.")).finally(() => setLoading(false)); }, []);
+  const now = new Date();
+  return <><header className="page-header"><div><p className="eyebrow">HARI INI</p><h1>Ruang untuk fokus.</h1><p className="muted">{humanDate.format(now)}</p></div><Link className="outline-link" href="/inbox">Tambah agenda <ArrowUpRight size={15}/></Link></header>
+    {error && <div className="notice error-notice">{error}</div>}
+    <div className="today-grid"><section className="content-card agenda-card"><div className="card-title-row"><div><span className="small-icon purple"><CalendarDays size={17}/></span><h2>Agenda hari ini</h2></div><span className="count-pill">{events.length} agenda</span></div>{loading ? <p className="muted">Membaca Google Calendar…</p> : events.length ? <div className="event-list">{events.map((event) => <EventRow key={event.id} event={event}/>)}</div> : <div className="empty-card"><div className="empty-illustration"><span>☀</span></div><strong>Hari ini masih terbuka.</strong><p>Semoga bisa dipakai untuk hal baik.</p></div>}</section>
+    <section className="content-card deadline-card"><div className="card-title-row"><div><span className="small-icon amber"><Clock3 size={17}/></span><h2>Deadline terdekat</h2></div><Sparkles size={16} className="faint-icon"/></div>{loading ? <p className="muted">Mencari tenggat…</p> : deadlines.length ? <div className="event-list">{deadlines.slice(0,5).map((event) => <EventRow key={event.id} event={event} compact/>)}</div> : <div className="deadline-empty"><span>✳</span><p>Belum ada deadline dalam 90 hari ke depan.</p></div>}</section></div></>;
+}
+
+function EventRow({ event, compact }: { event: Event; compact?: boolean }) {
+  const date = event.start?.dateTime ? new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short" }).format(new Date(event.start.dateTime)) : event.start?.date ? new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short" }).format(new Date(`${event.start.date}T12:00:00+07:00`)) : "";
+  return <a className={`event-row ${compact ? "compact" : ""}`} href={event.htmlLink || "#"} target="_blank" rel="noreferrer"><div className="event-time">{compact && <span className="event-date">{date}</span>}<strong>{humanTime(event)}</strong></div><div className="event-main"><strong>{event.summary || "Tanpa judul"}</strong>{event.location && <span className="event-sub"><MapPin size={12}/>{event.location}</span>}</div><ArrowUpRight size={14} className="event-arrow"/></a>;
+}
