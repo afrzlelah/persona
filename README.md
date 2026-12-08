@@ -11,7 +11,7 @@ Buka `/handwriting-test` setelah login untuk membandingkan satu foto catatan nya
 Butuh Node.js 20.9 atau lebih baru dan sebuah proyek Supabase.
 
 1. Salin `.env.example` menjadi `.env.local`, lalu isi variabel di bawah.
-2. Jalankan berurutan migrasi `supabase/migrations/202612080001_phase1.sql`, `202612080002_authenticated_table_grants.sql`, dan `202612080003_study_notes_relearn.sql` pada SQL Editor proyek Supabase.
+2. Jalankan berurutan migrasi `supabase/migrations/202612080001_phase1.sql`, `202612080002_authenticated_table_grants.sql`, `202612080003_study_notes_relearn.sql`, dan `202612090004_service_role_settings_grants.sql` pada SQL Editor proyek Supabase.
 3. Tambahkan email Google Rizal yang sudah dinormalisasi huruf kecil ke `public.allowed_emails`, misalnya `insert into public.allowed_emails(email) values ('rizal@example.com');`.
 4. Konfigurasikan Google provider di Supabase Auth dan Google OAuth client sesuai bagian **Login Google dan Calendar**. Untuk foto catatan, migrasi membuat bucket privat `study-notes`; tidak perlu membuat bucket manual.
 5. Jalankan `npm install`, `npm test`, lalu `npm run dev`.
