@@ -6,6 +6,7 @@ import { syncRelearnCalendarEvents } from "@/lib/calendar";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_STUDY_INTERVALS, addDaysWib } from "@/lib/relearn-schedule.mjs";
+import { errorMessage } from "@/lib/error-message";
 
 const createSchema = z.object({ title: z.string().trim().min(1).max(240), subject: z.string().trim().max(240).default(""), noteDate: z.string().date(), originalPath: z.string().nullable().optional(), transcription: z.string().max(30000).default(""), questions: z.array(z.object({ question: z.string().trim().min(1).max(1000), origin: z.enum(["self", "ai"]) })).min(1).max(3) });
 
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
     const { error: cardsError } = await supabase.from("recall_card").insert(input.questions.map(({ question, origin }) => ({ user_id: user.id, note_id: note.id, question, origin, stage: 1, next_due: addDaysWib(today, intervals[0] || 1) })));
     if (cardsError) throw cardsError;
     let calendarWarning: string | undefined;
-    try { await syncRelearnCalendarEvents(user.id); } catch (error) { calendarWarning = error instanceof Error ? error.message : "Kalender Re-learn belum tersinkron."; }
+    try { await syncRelearnCalendarEvents(user.id); } catch (error) { calendarWarning = errorMessage(error, "Kalender Re-learn belum tersinkron."); }
     return NextResponse.json({ id: note.id, calendarWarning }, { status: 201 });
   } catch (error) {
     const status = error instanceof Error && error.message === "UNAUTHORIZED" ? 401 : error instanceof z.ZodError ? 400 : 500;

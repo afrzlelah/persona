@@ -6,6 +6,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { addDaysWib } from "@/lib/relearn-schedule.mjs";
 import { jakartaToday } from "@/lib/dates.mjs";
 import { syncRelearnCalendarEvents } from "@/lib/calendar";
+import { errorMessage } from "@/lib/error-message";
 
 const updateSchema = z.object({ title: z.string().trim().min(1).max(240), subject: z.string().trim().max(240), noteDate: z.string().date(), transcription: z.string().max(30000), questions: z.array(z.object({ id: z.string().uuid().optional(), question: z.string().trim().min(1).max(1000), origin: z.enum(["self", "ai"]) })).min(1).max(3) });
 
@@ -59,7 +60,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       }
     }
     let calendarWarning: string | undefined;
-    try { await syncRelearnCalendarEvents(user.id); } catch (error) { calendarWarning = error instanceof Error ? error.message : "Kalender Re-learn belum tersinkron."; }
+    try { await syncRelearnCalendarEvents(user.id); } catch (error) { calendarWarning = errorMessage(error, "Kalender Re-learn belum tersinkron."); }
     return NextResponse.json({ ok: true, calendarWarning });
   } catch (error) {
     const status = error instanceof Error && error.message === "UNAUTHORIZED" ? 401 : error instanceof z.ZodError ? 400 : 500;
