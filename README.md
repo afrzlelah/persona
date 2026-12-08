@@ -2,6 +2,10 @@
 
 Aplikasi web pribadi berbahasa Indonesia untuk mengubah pesan pengumuman menjadi agenda yang dikonfirmasi Rizal sebelum dikirim ke Google Calendar. Zona waktu aplikasi adalah `Asia/Jakarta` (WIB). Fase ini hanya mencakup Inbox, ekstraksi, konfirmasi, Google Calendar, Hari Ini, aturan reminder, dan PWA.
 
+## Langkah 0 — uji tulisan tangan
+
+Buka `/handwriting-test` setelah login untuk membandingkan satu foto catatan nyata dengan transkripsi Gemini. Halaman ini hanya untuk uji akurasi: foto asli ditampilkan di browser dan tidak disimpan permanen; salinan JPEG terkompresi dikirim ke Gemini. Transkripsi bisa diedit, lalu bagian yang salah baca bisa dicatat untuk ditinjau sebelum modul catatan dan Re-learn dibangun.
+
 ## Jalankan lokal
 
 Butuh Node.js 20.9 atau lebih baru dan sebuah proyek Supabase.
