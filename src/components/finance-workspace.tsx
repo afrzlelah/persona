@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDownToLine, ArrowLeft, ArrowUpRight, Check, CircleAlert, ImagePlus, LoaderCircle, Plus, ReceiptText, Search, Trash2, Wallet } from "lucide-react";
 import styles from "@/components/finance-workspace.module.css";
-import { FINANCE_CATEGORIES } from "@/lib/finance.mjs";
+import { FINANCE_CATEGORIES, parseQuickTransaction } from "@/lib/finance.mjs";
 
 type TxType = "expense" | "income" | "transfer" | "allocation";
 type Category = { id: string; slug: string; name: string };
@@ -28,10 +28,10 @@ function FinanceNav({ active }: { active: "home" | "history" | "monthly" | "sett
 }
 
 function CategorySelect({ categories, type, value, onChange }: { categories: Category[]; type: TxType | null; value: string; onChange: (id: string) => void }) {
-  const options = categories.filter((category) => type === "allocation" ? category.slug.startsWith("tabungan-") : !category.slug.startsWith("tabungan-"));
+  const options = type ? categories.filter((category) => type === "allocation" ? category.slug.startsWith("tabungan-") : !category.slug.startsWith("tabungan-")) : [];
   return <label className={styles.field}>Kategori
     <select value={value} onChange={(event) => onChange(event.target.value)} required>
-      <option value="">Pilih kategori</option>
+      <option value="">{!type ? "Pilih tipe dulu" : options.length ? "Pilih kategori" : "Kategori sesuai tipe belum tersedia"}</option>
       {options.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
     </select>
   </label>;
@@ -80,14 +80,30 @@ export function FinanceDashboard() {
   async function reviewQuick(event: React.FormEvent) {
     event.preventDefault();
     if (!quickText.trim()) return;
-    setBusy(true); setError(""); setMessage("");
-    try {
-      const response = await fetch("/api/finance/quick/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: quickText }) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error);
-      setNewDraft(result.draft, result.duplicates);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Teks belum dapat dibaca."); }
-    finally { setBusy(false); }
+    const text = quickText.trim();
+    const parsed = parseQuickTransaction(text);
+    if ("error" in parsed) { setError(parsed.error || "Nominal belum terbaca."); return; }
+    const category = categories.find((item) => item.slug === parsed.categorySlug)
+      ?? categories.find((item) => item.slug === "lainnya");
+    if (!category) { setError("Kategori belum termuat. Muat ulang halaman lalu coba lagi."); return; }
+    setNewDraft({
+      ...parsed,
+      type: parsed.type as TxType,
+      categoryId: category.id,
+      categoryName: category.name,
+      source: "quick",
+      uncertainFields: parsed.uncertainFields,
+    });
+    // Show the editable confirmation immediately. The server repeats validation
+    // and duplicate checks before a confirmed transaction is written.
+    void fetch("/api/finance/quick/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        if (result.draft?.categoryId) setDraft((current) => current?.note === text ? { ...current, categoryId: result.draft.categoryId, categoryName: result.draft.categoryName } : current);
+        setDuplicates(result.duplicates ?? []);
+      })
+      .catch(() => { /* Save repeats the duplicate check on the server. */ });
   }
 
   async function analyzeReceipt() {
@@ -192,7 +208,7 @@ export function FinanceDashboard() {
             <div className={styles.draftFields}>
               <div className={styles.fieldGrid}>
                 <label className={styles.field}>Nominal (rupiah)<input type="number" min="1" step="1" value={draft.amount ?? ""} onChange={(event)=>editDraft("amount",event.target.value?Number(event.target.value):null)} placeholder="Mis. 15000" required/></label>
-                <label className={styles.field}>Tipe<select value={draft.type||""} onChange={(event)=>{const type=(event.target.value||null) as TxType|null;setDraft((current)=>{if(!current)return current;const nextCategory=categories.find((item)=>type==="allocation"?item.slug==="tabungan-jangka-pendek":item.slug==="lainnya");return{...current,type,categoryId:nextCategory?.id??current.categoryId}})}} required><option value="">Pilih tipe</option><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option><option value="transfer">Transfer (dipisah)</option><option value="allocation">Alokasi tabungan</option></select></label>
+                <label className={styles.field}>Tipe<select value={draft.type||""} onChange={(event)=>{const type=(event.target.value||null) as TxType|null;setDraft((current)=>{if(!current)return current;const nextCategory=categories.find((item)=>type==="allocation"?item.slug==="tabungan-jangka-pendek":item.slug==="lainnya");return{...current,type,categoryId:nextCategory?.id??""}})}} required><option value="">Pilih tipe</option><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option><option value="transfer">Transfer (dipisah)</option><option value="allocation">Alokasi tabungan</option></select></label>
                 <CategorySelect categories={categoryOptions} type={draft.type} value={draft.categoryId||""} onChange={(id)=>editDraft("categoryId",id)}/>
                 <label className={styles.field}>Tanggal<input type="date" value={draft.transactionDate} onChange={(event)=>editDraft("transactionDate",event.target.value)} required/></label>
                 <label className={styles.field}>Tempat / penerima<input value={draft.merchant} onChange={(event)=>editDraft("merchant",event.target.value)} placeholder="Nama tempat atau penerima"/></label>

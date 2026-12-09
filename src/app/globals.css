@@ -33,8 +33,8 @@
   --color-danger: #dc2626;
 
   /* Typography */
-  --font-sans: "Nunito Sans", system-ui, -apple-system, sans-serif;
-  --font-display: "Nunito Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-ui), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-ui), system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Spacing (4 / 8 / 12 / 16 / 24 / 32 / 48) */

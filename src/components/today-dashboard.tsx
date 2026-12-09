@@ -1,32 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight, CalendarDays, Clock3, MapPin, Sparkles } from "lucide-react";
 import Link from "next/link";
+import type { TodayData, CalendarEventSummary, TodayDueCard } from "@/lib/today-types";
 
-type Event = {
-  id: string;
-  summary?: string;
-  location?: string;
-  description?: string;
-  start?: { date?: string; dateTime?: string };
-  end?: { date?: string; dateTime?: string };
-  htmlLink?: string;
-};
-
-type DueCard = {
-  id: string;
-  question: string;
-  note?: { title?: string; subject?: string } | null;
-};
-
-const humanDate = new Intl.DateTimeFormat("id-ID", {
-  timeZone: "Asia/Jakarta",
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
+type Event = CalendarEventSummary;
+type DueCard = TodayDueCard;
+const OFFLINE_AGENDA_KEY = "ruang-rizal:last-agenda:v1";
 
 const humanTime = (event: Event) =>
   event.start?.dateTime
@@ -37,42 +18,57 @@ const humanTime = (event: Event) =>
       }).format(new Date(event.start.dateTime))
     : "Seharian";
 
-export function TodayDashboard() {
-  const [events, setEvents] = useState<Event[]>([]);
-  const [deadlines, setDeadlines] = useState<Event[]>([]);
-  const [relearnDue, setRelearnDue] = useState<DueCard[]>([]);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+export function TodayDashboard({ initialData, initialError = "" }: { initialData?: TodayData; initialError?: string }) {
+  const [data, setData] = useState<TodayData | undefined>(initialData);
+  const [error, setError] = useState(initialError);
 
-  useEffect(() => {
-    void fetch("/api/today")
+  const refresh = useCallback(() => {
+    if (!navigator.onLine) return;
+    void fetch("/api/today", { cache: "no-store" })
       .then(async (r) => {
         const result = await r.json();
         if (!r.ok) throw new Error(result.error);
-        setEvents(result.events);
-        setDeadlines(result.deadlines);
-        setRelearnDue(result.relearnDue ?? []);
+        setData(result);
+        setError("");
+        try {
+          const compact = {
+            savedAt: Date.now(),
+            events: (result.events || []).map((e: Event) => ({ summary: e.summary, location: e.location, start: e.start, htmlLink: e.htmlLink })),
+            deadlines: (result.deadlines || []).map((e: Event) => ({ summary: e.summary, start: e.start, htmlLink: e.htmlLink })),
+          };
+          localStorage.setItem(OFFLINE_AGENDA_KEY, JSON.stringify(compact));
+        } catch { /* Private browsing or storage quota: online agenda still works. */ }
       })
-      .catch((e) => setError(e.message || "Gagal membaca kalender."))
-      .finally(() => setLoading(false));
+      .catch((e) => setError(e.message || "Gagal memperbarui kalender."));
   }, []);
 
-  const now = new Date();
+  useEffect(() => {
+    if (!initialData) return;
+    try {
+      localStorage.setItem(OFFLINE_AGENDA_KEY, JSON.stringify({
+        savedAt: Date.now(),
+        events: initialData.events.map((e) => ({ summary: e.summary, location: e.location, start: e.start, htmlLink: e.htmlLink })),
+        deadlines: initialData.deadlines.map((e) => ({ summary: e.summary, start: e.start, htmlLink: e.htmlLink })),
+      }));
+    } catch { /* Private browsing or storage quota: online agenda still works. */ }
+  }, [initialData]);
+
+  useEffect(() => {
+    if (!initialData) refresh();
+    const onFocus = () => refresh();
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onFocus);
+    return () => { window.removeEventListener("focus", onFocus); window.removeEventListener("online", onFocus); };
+  }, [initialData, refresh]);
+
+  const events = data?.events ?? [];
+  const deadlines = data?.deadlines ?? [];
+  const relearnDue = data?.relearnDue ?? [];
+  const loading = !data && !error;
 
   return (
     <div className="bento-stack">
       <div className="bento-grid">
-        <header className="bento-span-8 hero-bento-card">
-          <div>
-            <p className="eyebrow">HARI INI</p>
-            <h1>Ruang untuk fokus.</h1>
-            <p className="muted">{humanDate.format(now)}</p>
-          </div>
-          <Link className="primary-button" href="/inbox">
-            Tambah agenda <ArrowUpRight size={16} aria-hidden="true" />
-          </Link>
-        </header>
-
         <section className="bento-span-4 metric-bento-card" aria-label="Ringkasan agenda hari ini">
           <span className="eyebrow">AGENDA HARI INI</span>
           <div className="metric-bento-row">

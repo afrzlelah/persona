@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Check, Clock3, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -50,7 +50,19 @@ export function InboxWorkspace({
   const [busyCard, setBusyCard] = useState("");
   const [message, setMessage] = useState("");
   const [cards, setCards] = useState<Pending[]>(initialPending);
+  const [loadingCards, setLoadingCards] = useState(true);
   const router = useRouter();
+
+  useEffect(() => {
+    void fetch("/api/inbox", { cache: "no-store" })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        setCards(result.items ?? []);
+      })
+      .catch((error) => setMessage(error instanceof Error ? `Inbox lama gagal dimuat: ${error.message}` : "Inbox lama gagal dimuat."))
+      .finally(() => setLoadingCards(false));
+  }, []);
 
   async function process() {
     setBusy(true);
@@ -239,7 +251,11 @@ export function InboxWorkspace({
         <span className="count-pill">{cards.length} pesan</span>
       </div>
 
-      {cards.length ? (
+      {loadingCards && cards.length === 0 ? (
+        <div className="pending-list" aria-label="Memuat konfirmasi tersimpan" aria-busy="true">
+          <article className="review-card"><span className="loading-line short"/><span className="loading-row"/><span className="loading-row"/></article>
+        </div>
+      ) : cards.length ? (
         <div className="pending-list">
           {cards.map((card) => (
             <article className="review-card" id={`card-${card.id}`} key={card.id}>
