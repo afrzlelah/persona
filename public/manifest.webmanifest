@@ -4,8 +4,8 @@
   "description": "Inbox dan kalender pribadi Rizal",
   "start_url": "/inbox",
   "display": "standalone",
-  "background_color": "#f7f7f5",
-  "theme_color": "#f7f7f5",
+  "background_color": "#f7fee7",
+  "theme_color": "#f7fee7",
   "orientation": "portrait-primary",
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

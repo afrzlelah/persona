@@ -1,7 +1,7 @@
 import { HandwritingTranscriptionTest } from "@/components/handwriting-transcription-test";
 
 export default function HandwritingTestPage() {
-  return <main className="transcription-page">
+  return <div className="transcription-page">
     <header className="page-header">
       <div>
         <p className="eyebrow">LANGKAH 0 · UJI AKURASI</p>
@@ -13,5 +13,5 @@ export default function HandwritingTestPage() {
       Halaman uji ini tidak menyimpan foto atau transkripsi. Foto dikirim ke Gemini untuk dibaca, lalu hasilnya bisa kamu bandingkan dan koreksi di sini.
     </div>
     <HandwritingTranscriptionTest />
-  </main>;
+  </div>;
 }

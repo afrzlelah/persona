@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, statusBarStyle: "default", title: "Ruang Rizal" },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f7f7f5" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f7fee7" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="id"><body><ServiceWorker />{children}</body></html>;
