@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { createBrowserClient } from "@supabase/ssr";
 import {
   ArrowLeft,
   BookOpen,
@@ -296,6 +295,7 @@ export function NoteEditor({ noteId }: { noteId?: string }) {
           if (!r.ok) throw new Error(d.error);
           return d;
         });
+        const { createBrowserClient } = await import("@supabase/ssr");
         const supabase = createBrowserClient(
           process.env.NEXT_PUBLIC_SUPABASE_URL!,
           process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,

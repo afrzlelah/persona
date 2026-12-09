@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { createBrowserClient } from "@supabase/ssr";
 import { ArrowDownToLine, ArrowLeft, ArrowUpRight, Check, CircleAlert, ImagePlus, LoaderCircle, Plus, ReceiptText, Search, Trash2, Wallet } from "lucide-react";
 import styles from "@/components/finance-workspace.module.css";
 import { FINANCE_CATEGORIES } from "@/lib/finance.mjs";
@@ -21,10 +20,10 @@ const typeLabels: Record<TxType, string> = { expense: "Pengeluaran", income: "Pe
 
 function FinanceNav({ active }: { active: "home" | "history" | "monthly" | "settings" }) {
   return <nav className={styles.subnav} aria-label="Menu keuangan">
-    <Link className={active === "home" ? styles.subnavActive : ""} href="/finance">Ringkasan</Link>
-    <Link className={active === "history" ? styles.subnavActive : ""} href="/finance/history">Riwayat</Link>
-    <Link className={active === "monthly" ? styles.subnavActive : ""} href="/finance/monthly">Laporan</Link>
-    <Link className={active === "settings" ? styles.subnavActive : ""} href="/finance/settings">Pengaturan</Link>
+    <Link prefetch={false} className={active === "home" ? styles.subnavActive : ""} href="/finance">Ringkasan</Link>
+    <Link prefetch={false} className={active === "history" ? styles.subnavActive : ""} href="/finance/history">Riwayat</Link>
+    <Link prefetch={false} className={active === "monthly" ? styles.subnavActive : ""} href="/finance/monthly">Laporan</Link>
+    <Link prefetch={false} className={active === "settings" ? styles.subnavActive : ""} href="/finance/settings">Pengaturan</Link>
   </nav>;
 }
 
@@ -55,11 +54,10 @@ export function FinanceDashboard() {
   const [message, setMessage] = useState("");
 
   async function loadDashboard() {
-    const [categoryResponse, dashboardResponse] = await Promise.all([fetch("/api/finance/categories"), fetch("/api/finance/dashboard")]);
-    const [categoryData, dashboardData] = await Promise.all([categoryResponse.json(), dashboardResponse.json()]);
-    if (!categoryResponse.ok) throw new Error(categoryData.error);
+    const dashboardResponse = await fetch("/api/finance/dashboard");
+    const dashboardData = await dashboardResponse.json();
     if (!dashboardResponse.ok) throw new Error(dashboardData.error);
-    setCategories(categoryData.categories);
+    setCategories(dashboardData.categories);
     setSummary(dashboardData.summary);
     setRecent(dashboardData.transactions);
   }
@@ -104,6 +102,7 @@ export function FinanceDashboard() {
         const signedResponse = await fetch("/api/finance/receipt/upload-url", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mimeType: receiptFile.type, extension, size: receiptFile.size }) });
         const signed = await signedResponse.json();
         if (!signedResponse.ok) throw new Error(signed.error);
+        const { createBrowserClient } = await import("@supabase/ssr");
         const supabase = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
         const { error: uploadError } = await supabase.storage.from("finance-receipts").uploadToSignedUrl(signed.path, signed.token, receiptFile, { contentType: receiptFile.type });
         if (uploadError) throw uploadError;

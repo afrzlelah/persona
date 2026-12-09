@@ -77,8 +77,7 @@ async function accessToken(userId: string) {
   return body.access_token as string;
 }
 
-async function calendarRequest(userId: string, path: string, init: RequestInit = {}) {
-  const token = await accessToken(userId);
+async function calendarRequestWithToken(token: string, path: string, init: RequestInit = {}) {
   const response = await fetch(`https://www.googleapis.com/calendar/v3${path}`, {
     ...init, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...init.headers }, cache: "no-store",
   });
@@ -94,6 +93,10 @@ async function calendarRequest(userId: string, path: string, init: RequestInit =
     throw new Error(details ? `${message} (${details})` : message);
   }
   return body;
+}
+
+async function calendarRequest(userId: string, path: string, init: RequestInit = {}) {
+  return calendarRequestWithToken(await accessToken(userId), path, init);
 }
 
 async function insertOrGetEvent(userId: string, id: string, resource: Record<string, unknown>) {
@@ -157,8 +160,16 @@ function reminderWarnings(reminders: ReturnType<typeof reminderMinutes>, rules: 
 }
 
 export async function listCalendarEvents(userId: string, start: Date, end: Date) {
-  const query = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "100" });
+  const query = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "100", fields: "items(id,summary,description,location,start,end,htmlLink,status)" });
   return calendarRequest(userId, `/calendars/primary/events?${query.toString()}`) as Promise<{ items?: any[] }>;
+}
+
+export async function listCalendarEventRanges(userId: string, ranges: { start: Date; end: Date }[]) {
+  const token = await accessToken(userId);
+  return Promise.all(ranges.map(async ({ start, end }) => {
+    const query = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "100", fields: "items(id,summary,description,location,start,end,htmlLink,status)" });
+    return calendarRequestWithToken(token, `/calendars/primary/events?${query.toString()}`) as Promise<{ items?: any[] }>;
+  }));
 }
 
 export async function isCalendarConnected(userId: string) {

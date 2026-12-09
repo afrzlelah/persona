@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { CalendarDays, Inbox, Settings, LogOut, Sparkles, BookOpen, Brain, Wallet } from "lucide-react";
-import { createBrowserClient } from "@supabase/ssr";
 
 const links = [
   { href: "/inbox", label: "Inbox", icon: Inbox },
@@ -19,12 +18,8 @@ export function AppShell({ children, email }: { children: React.ReactNode; email
   const router = useRouter();
 
   async function signOut() {
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    );
-    await supabase.auth.signOut();
-    router.push("/login");
+    await fetch("/api/auth/signout", { method: "POST" });
+    router.replace("/login");
     router.refresh();
   }
 
@@ -49,6 +44,7 @@ export function AppShell({ children, email }: { children: React.ReactNode; email
             return (
               <Link
                 key={href}
+                prefetch={false}
                 href={href}
                 aria-current={isActive ? "page" : undefined}
                 className={`nav-link ${isActive ? "active" : ""}`}
@@ -89,6 +85,7 @@ export function AppShell({ children, email }: { children: React.ReactNode; email
           return (
             <Link
               key={href}
+              prefetch={false}
               href={href}
               aria-current={isActive ? "page" : undefined}
               className={isActive ? "active" : ""}
