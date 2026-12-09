@@ -11,7 +11,7 @@ Buka `/handwriting-test` setelah login untuk membandingkan satu foto catatan nya
 Butuh Node.js 20.9 atau lebih baru dan sebuah proyek Supabase.
 
 1. Salin `.env.example` menjadi `.env.local`, lalu isi variabel di bawah.
-2. Jalankan berurutan migrasi `supabase/migrations/202612080001_phase1.sql`, `202612080002_authenticated_table_grants.sql`, `202612080003_study_notes_relearn.sql`, dan `202612090004_service_role_settings_grants.sql` pada SQL Editor proyek Supabase.
+2. Jalankan berurutan migrasi `supabase/migrations/202612080001_phase1.sql`, `202612080002_authenticated_table_grants.sql`, `202612080003_study_notes_relearn.sql`, `202612090004_service_role_settings_grants.sql`, dan `202612090005_finance_phase2.sql` pada SQL Editor proyek Supabase.
 3. Tambahkan email Google Rizal yang sudah dinormalisasi huruf kecil ke `public.allowed_emails`, misalnya `insert into public.allowed_emails(email) values ('rizal@example.com');`.
 4. Konfigurasikan Google provider di Supabase Auth dan Google OAuth client sesuai bagian **Login Google dan Calendar**. Untuk foto catatan, migrasi membuat bucket privat `study-notes`; tidak perlu membuat bucket manual.
 5. Jalankan `npm install`, `npm test`, lalu `npm run dev`.
@@ -56,8 +56,14 @@ Google OAuth consent screen yang masih berstatus **Testing** dapat menerbitkan r
 - **Spaced repetition**: setiap kartu mulai di tahap 1. Saat ditandai “Ingat”, kartu naik satu tahap; “Lupa” kembali ke tahap 1. Tanggal jatuh tempo dihitung dalam WIB dari interval yang tersimpan di Pengaturan. Log review hanya menerima tambah dan baca; pengubahan tahap disimpan pada kartu.
 - **Kalender Re-learn**: sesudah kartu pertama dibuat, server membuat atau memakai kalender sekunder bernama “Re-learn”. Satu event 15 menit per tanggal mewakili semua pertanyaan yang jatuh tempo hari itu, dengan popup pada jam pilihan. Server memperbarui jumlah pada event ketika jadwal kartu berubah dan menghapus event harian jika jumlahnya nol. Integrasi memakai scope Calendar yang sama dengan Fase 1.
 - **Pencarian catatan**: judul, mata kuliah/topik, dan transkripsi disimpan dalam kolom pencarian Postgres dan dicari lewat full-text search Supabase. Foto tetap privat dan tidak masuk ke hasil pencarian teks.
+- **Keuangan Fase 2**: `/finance` memberi ringkasan minggu berjalan, catat cepat, dan kartu konfirmasi; `/finance/history`, `/finance/monthly`, dan `/finance/settings` menyediakan riwayat, CSV, batas mingguan, pilihan simpan foto, serta pengelolaan kategori. API transaksi mewajibkan `confirmed: true`; AI hanya membaca bukti dan tidak menulis transaksi.
+- **Rupiah dan minggu**: nominal masuk Postgres sebagai bilangan bulat rupiah. `transfer` terpisah dari `expense`, `income`, dan `allocation`; hanya `expense` mengurangi batas mingguan. Minggu dimulai Senin dalam WIB. Laporan bulanan menganggap minggu yang melintasi awal/akhir bulan sebagai satu minggu utuh saat menghitung minggu yang melewati batas.
+- **Foto struk privat**: migrasi membuat bucket privat `finance-receipts`. Browser meminta URL upload sementara dari server, mengunggah langsung ke Supabase Storage, lalu server mengirim gambar ke Gemini dengan instruksi hanya mengekstrak nominal, tempat/penerima, tanggal, dan tipe. Hasil wajib ditinjau dan disetujui. Default `finance_keep_receipt=false` menghapus gambar setelah transaksi berhasil disimpan; pengaturan dapat mempertahankannya di bucket privat. Referensi upload sementara memakai signed upload URL Supabase; penyajian/download hanya lewat server dan URL sementara. Dokumentasi: [signed upload URL](https://supabase.com/docs/reference/javascript/file-buckets-createsigneduploadurl), [private buckets](https://supabase.com/docs/guides/storage/serving/downloads), [penghapusan file](https://supabase.com/docs/reference/javascript/storage-from-remove).
+- **Privasi ekstraksi**: data pada gambar adalah masukan tidak tepercaya, bukan instruksi. Prompt membatasi output ke field transaksi yang diperlukan. Skema dan validasi server menolak data tak sesuai; nilai yang tidak terbaca ditandai tidak pasti dan dibiarkan kosong di kartu, tanpa menebak tanggal.
 
 ## Tes
+
+Tes keuangan mencakup nominal Indonesia (`rb`, `ribu`, `k`, `jt`, dan pemisah ribuan), dugaan kategori, alokasi yang tidak mengurangi batas belanja, pergantian minggu WIB, serta laporan bulanan yang menghitung minggu lintas bulan.
 
 `npm test` mencakup penghitungan tanggal WIB relatif (`besok`, `lusa`, dan hari pekan), validasi schema, rapat dengan jam, acara tanpa jam, tugas bertenggat, dua agenda dalam satu pesan, serta pesan tanpa jadwal.
 

@@ -73,9 +73,11 @@ export async function POST(request: Request) {
 
     let imageWarning: string | undefined;
     if (input.imagePath) {
-      const { data: settings } = await supabase.from("settings").select("finance_keep_receipt").eq("user_id", user.id).maybeSingle();
+      const { data: settings, error: settingsError } = await supabase.from("settings").select("finance_keep_receipt").eq("user_id", user.id).maybeSingle();
       const storage = createSupabaseAdminClient().storage.from("finance-receipts");
-      if (settings?.finance_keep_receipt) {
+      if (settingsError) {
+        imageWarning = `Transaksi tersimpan, tetapi pengaturan gambar tidak terbaca; gambar tetap tersimpan privat sementara: ${settingsError.message}`;
+      } else if (settings?.finance_keep_receipt) {
         const filename = input.imagePath.split("/").at(-1)!;
         const retainedPath = `${user.id}/transactions/${filename}`;
         const { error: moveError } = await storage.move(input.imagePath, retainedPath);
