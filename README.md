@@ -59,7 +59,7 @@ Google OAuth consent screen yang masih berstatus **Testing** dapat menerbitkan r
 
 ## Kinerja dan anggaran
 
-**Anggaran:** JavaScript awal Hari Ini dan Inbox harus masing-masing tetap di bawah 150 KiB terkompresi gzip. Build mengukur file JavaScript bersama dan file route dari manifest Next.js setelah kompilasi; ia gagal bila salah satu route mencapai atau melewati batas. Ukuran tidak mencakup HTML/RSC, CSS, font, atau gambar. Gzip per file dipakai sebagai taksiran konservatif; CDN bisa mengirim Brotli dengan ukuran berbeda.
+**Anggaran:** JavaScript awal Hari Ini dan Inbox harus masing-masing tetap di bawah 150 KiB terkompresi gzip. Build mengukur file JavaScript bersama dan file route dari manifest Next.js setelah kompilasi; ia gagal bila salah satu route mencapai atau melewati batas. File inti wajib ada; referensi route yang tidak dipancarkan pada output build dicatat sebagai peringatan dan dilewati. Ukuran tidak mencakup HTML/RSC, CSS, font, atau gambar. Gzip per file dipakai sebagai taksiran konservatif; CDN bisa mengirim Brotli dengan ukuran berbeda.
 
 **Baseline produksi lokal, 9 Desember 2026:** `next build` + manifest route menunjukkan Hari Ini 142,8 KiB dan Inbox 144,3 KiB gzip (468,4 KiB dan 472,5 KiB mentah). Next.js Bundle Analyzer dijalankan dan snapshot dasarnya disimpan lokal di `.next/diagnostics/analyze`; jalankan `npm run analyze` untuk membuat snapshot terbaru. Kedua route hanya memuat bundle bersama dan komponen route-nya, tanpa kode Keuangan atau Catatan.
 
