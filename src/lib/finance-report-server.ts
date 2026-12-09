@@ -4,7 +4,7 @@ import { buildMonthlyReport, monthRange, weeksOverlappingMonth, addDaysWib } fro
 
 export async function loadMonthlyFinanceReport(userId: string, month: string) {
   const supabase = await createSupabaseServerClient();
-  const { start, end } = monthRange(month);
+  monthRange(month);
   const weeks = weeksOverlappingMonth(month);
   const firstWeek = weeks[0];
   const lastWeekEnd = addDaysWib(weeks.at(-1)!, 6);

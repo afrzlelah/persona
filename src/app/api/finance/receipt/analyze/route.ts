@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     if (!extracted.transaction_found) return NextResponse.json({ error: "AI tidak menemukan transaksi pada gambar. Kamu tetap bisa mencatatnya lewat Catat cepat." }, { status: 422 });
     const transactionDate = extracted.transaction_date || jakartaToday();
     const type = extracted.type || "expense";
-    const categorySlug = type === "allocation" ? suggestFinanceCategory(extracted.merchant || "tabungan") : suggestFinanceCategory(extracted.merchant || "");
+    const categorySlug = type === "allocation" ? "tabungan-jangka-pendek" : suggestFinanceCategory(extracted.merchant || "");
     const supabase = await createSupabaseServerClient();
     const categories = await ensureFinanceCategories(supabase, user.id);
     const category = categories.find((item: { slug: string }) => item.slug === categorySlug) ?? categories.find((item: { slug: string }) => item.slug === "lainnya");
@@ -71,6 +71,7 @@ export async function POST(request: Request) {
     if (!extracted.amount && !uncertainFields.includes("amount")) uncertainFields.push("amount");
     if (!extracted.merchant && !uncertainFields.includes("merchant")) uncertainFields.push("merchant");
     if (!extracted.type && !uncertainFields.includes("type")) uncertainFields.push("type");
+    if (type === "allocation" && !uncertainFields.includes("category")) uncertainFields.push("category");
     const draft = { amount: extracted.amount, type: extracted.type, categoryId: category?.id ?? null, categorySlug, categoryName: category?.name ?? "Lainnya", merchant: extracted.merchant || "", note: "", transactionDate: extracted.transaction_date || "", source: "receipt", imagePath: path, uncertainFields };
     const duplicates = extracted.amount && extracted.transaction_date && extracted.merchant ? await duplicateTransactions(supabase, user.id, { amount: extracted.amount, transactionDate: extracted.transaction_date, merchant: extracted.merchant }) : [];
     return NextResponse.json({ draft, duplicates });

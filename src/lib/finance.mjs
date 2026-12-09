@@ -81,7 +81,7 @@ function merchantFor(text) {
     .replace(/(?:\brp\.?\s*)?\d{1,3}(?:[.,]\d{3})+\s*(?:ribu|rb|k|jt|juta)?\b/ig, " ")
     .replace(/(?:\brp\.?\s*)?\d+(?:[.,]\d{1,2})?\s*(?:ribu|rb|k|jt|juta)\b/ig, " ")
     .replace(/\b\d+\b/g, " ")
-    .replace(/\b(?:beli|bayar|buat|isi|transfer|tf|pindah dana|alokasi|pemasukan|pengeluaran|uang|ke|dari|sebesar|rp)\b/ig, " ")
+    .replace(/\b(?:beli|bayar|buat|isi|transfer|tf|pindah dana|alokasi|pemasukan|pengeluaran|uang|tabungan|nabung|menabung|ke|dari|sebesar|rp)\b/ig, " ")
     .replace(/[.,:;\-]+/g, " ").trim().replace(/\s+/g, " ");
 }
 
@@ -103,6 +103,11 @@ function isSpending(transaction) {
   return transaction.type === "expense";
 }
 
+/**
+ * @param {any[]} transactions
+ * @param {number | null | undefined} weeklyLimit
+ * @param {string | Date} [referenceDate]
+ */
 export function calculateWeeklySummary(transactions, weeklyLimit, referenceDate = new Date()) {
   const weekStart = weekStartWib(referenceDate);
   const weekEnd = addDaysWib(weekStart, 6);
@@ -173,6 +178,11 @@ export function buildMonthlyReport(transactions, budgets, month) {
   };
 }
 
+/**
+ * @param {any[]} existing
+ * @param {{ amount: number; transactionDate: string; merchant: string }} candidate
+ * @param {string | null} [excludeId]
+ */
 export function findDuplicateTransactions(existing, candidate, excludeId = null) {
   const merchant = (candidate.merchant || "").trim().toLocaleLowerCase("id-ID");
   if (!merchant) return [];

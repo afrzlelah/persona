@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, Inbox, Settings, LogOut, Sparkles, BookOpen, Brain } from "lucide-react";
+import { CalendarDays, Inbox, Settings, LogOut, Sparkles, BookOpen, Brain, Wallet } from "lucide-react";
 import { createBrowserClient } from "@supabase/ssr";
 
 const links = [
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/today", label: "Hari Ini", icon: CalendarDays },
+  { href: "/finance", label: "Keuangan", icon: Wallet },
   { href: "/notes", label: "Catatan", icon: BookOpen },
   { href: "/relearn", label: "Re-learn", icon: Brain },
   { href: "/settings", label: "Pengaturan", icon: Settings },
@@ -82,7 +83,7 @@ export function AppShell({ children, email }: { children: React.ReactNode; email
       <main id="main-content" className="main-content" tabIndex={-1}>
         {children}
       </main>
-      <nav className="mobile-nav" aria-label="Navigasi seluler">
+      <nav className={`mobile-nav ${path.startsWith("/finance") ? "finance-nav" : ""}`} aria-label="Navigasi seluler">
         {links.map(({ href, label, icon: Icon }) => {
           const isActive = path === href || (href !== "/" && path.startsWith(`${href}/`));
           return (

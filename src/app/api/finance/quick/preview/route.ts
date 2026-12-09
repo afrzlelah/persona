@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     const user = await requireAllowedUser();
     const { text } = schema.parse(await request.json());
     const extraction = parseQuickTransaction(text);
-    if (extraction.error) return NextResponse.json({ error: extraction.error }, { status: 422 });
+    if ("error" in extraction) return NextResponse.json({ error: extraction.error }, { status: 422 });
     const supabase = await createSupabaseServerClient();
     const categories = await ensureFinanceCategories(supabase, user.id);
     const category = categories.find((item: { slug: string }) => item.slug === extraction.categorySlug) ?? categories.find((item: { slug: string }) => item.slug === "lainnya");
