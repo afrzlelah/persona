@@ -14,12 +14,18 @@ export async function GET(request: Request) {
   try {
     const user = await requireAllowedUser();
     const supabase = await createSupabaseServerClient();
-    const query = new URL(request.url).searchParams.get("q")?.trim();
-    let requestQuery = supabase.from("note").select("id,title,subject,note_date,transcription,created_at,recall_card(id,next_due,stage)").eq("user_id", user.id).order("note_date", { ascending: false }).limit(100);
+    const params = new URL(request.url).searchParams;
+    const query = params.get("q")?.trim();
+    const rawLimit = Number(params.get("limit") || 30);
+    const rawOffset = Number(params.get("offset") || 0);
+    const limit = Number.isInteger(rawLimit) ? Math.min(50, Math.max(1, rawLimit)) : 30;
+    const offset = Number.isInteger(rawOffset) ? Math.max(0, rawOffset) : 0;
+    let requestQuery = supabase.from("note").select("id,title,subject,note_date,transcription,created_at,recall_card(id)").eq("user_id", user.id).order("note_date", { ascending: false }).range(offset, offset + limit - 1);
     if (query) requestQuery = requestQuery.textSearch("search_vector", query, { type: "websearch", config: "simple" });
     const { data, error } = await requestQuery;
     if (error) throw error;
-    return NextResponse.json({ notes: data ?? [] });
+    const notes = (data ?? []).map(({ transcription, ...note }) => ({ ...note, transcriptionPreview: (transcription || "").slice(0, 120) }));
+    return NextResponse.json({ notes, hasMore: notes.length === limit, nextOffset: offset + notes.length });
   } catch (error) {
     const status = error instanceof Error && error.message === "UNAUTHORIZED" ? 401 : 500;
     return NextResponse.json({ error: error instanceof Error ? error.message : "Catatan gagal dimuat." }, { status });

@@ -22,7 +22,7 @@ type NoteRecord = {
   title: string;
   subject: string;
   note_date: string;
-  transcription: string;
+  transcriptionPreview: string;
   recall_card?: { id: string; next_due: string; stage: number }[];
 };
 
@@ -62,20 +62,42 @@ export function NotesList() {
   const [notes, setNotes] = useState<NoteRecord[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     const timer = setTimeout(() => {
-      void fetch(`/api/notes${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`)
+      const params = new URLSearchParams({ limit: "30", offset: "0" });
+      if (query.trim()) params.set("q", query.trim());
+      void fetch(`/api/notes?${params}`)
         .then(async (r) => {
           const d = await r.json();
           if (!r.ok) throw new Error(d.error);
-          setNotes(d.notes);
+          if (!cancelled) { setNotes(d.notes); setHasMore(d.hasMore); setNextOffset(d.nextOffset); }
         })
-        .catch((e) => setError(e.message))
-        .finally(() => setBusy(false));
+        .catch((e) => { if (!cancelled) setError(e.message); })
+        .finally(() => { if (!cancelled) setBusy(false); });
     }, 220);
-    return () => clearTimeout(timer);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [query]);
+
+  async function loadMore() {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const params = new URLSearchParams({ limit: "30", offset: String(nextOffset) });
+      if (query.trim()) params.set("q", query.trim());
+      const response = await fetch(`/api/notes?${params}`);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setNotes((current) => [...current, ...result.notes]);
+      setHasMore(result.hasMore);
+      setNextOffset(result.nextOffset);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Catatan tambahan gagal dimuat."); }
+    finally { setLoadingMore(false); }
+  }
 
   const totalQuestions = notes.reduce(
     (sum, note) => sum + (note.recall_card?.length || 0),
@@ -149,7 +171,7 @@ export function NotesList() {
               <p>{note.subject || "Tanpa mata kuliah"}</p>
               <div className="note-list-bottom">
                 <span>{note.recall_card?.length || 0} pertanyaan inti</span>
-                <span>{note.transcription.slice(0, 120) || "Belum ada transkripsi"}</span>
+                <span>{note.transcriptionPreview || "Belum ada transkripsi"}</span>
               </div>
             </Link>
           ))}
@@ -166,6 +188,7 @@ export function NotesList() {
           </Link>
         </section>
       )}
+      {!busy && hasMore && <button className="outline-link" type="button" onClick={loadMore} disabled={loadingMore}>{loadingMore ? "Memuat…" : "Muat catatan berikutnya"}</button>}
     </div>
   );
 }

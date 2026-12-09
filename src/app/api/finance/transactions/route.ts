@@ -33,7 +33,11 @@ export async function GET(request: Request) {
     const user = await requireAllowedUser();
     const url = new URL(request.url);
     const supabase = await createSupabaseServerClient();
-    let query = supabase.from("transaction").select("id,type,amount,category_id,category(id,slug,name),merchant,note,transaction_date,source,image_path,created_at,updated_at").eq("user_id", user.id).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).limit(1000);
+    const rawLimit = Number(url.searchParams.get("limit") || 50);
+    const rawOffset = Number(url.searchParams.get("offset") || 0);
+    const limit = Number.isInteger(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 50;
+    const offset = Number.isInteger(rawOffset) ? Math.max(0, rawOffset) : 0;
+    let query = supabase.from("transaction").select("id,type,amount,category_id,category(id,slug,name),merchant,note,transaction_date,source,image_path,created_at,updated_at").eq("user_id", user.id).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).range(offset, offset + limit - 1);
     const from = url.searchParams.get("from");
     const to = url.searchParams.get("to");
     const q = url.searchParams.get("q")?.trim();
@@ -42,7 +46,7 @@ export async function GET(request: Request) {
     if (q) query = query.textSearch("search_vector", q, { type: "websearch", config: "simple" });
     const { data, error } = await query;
     if (error) throw error;
-    return NextResponse.json({ transactions: data ?? [] });
+    return NextResponse.json({ transactions: data ?? [], hasMore: (data ?? []).length === limit, nextOffset: offset + (data ?? []).length });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error, "Riwayat transaksi belum dapat dimuat.") }, { status: error instanceof Error && error.message === "UNAUTHORIZED" ? 401 : 500 });
   }

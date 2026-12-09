@@ -7,7 +7,7 @@ export async function GET() {
   try {
     const user = await requireAllowedUser();
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.from("recall_card").select("id,question,stage,next_due,note_id,note(title,subject,transcription)").eq("user_id", user.id).lte("next_due", jakartaToday()).order("next_due").order("created_at");
+    const { data, error } = await supabase.from("recall_card").select("id,question,stage,next_due,note_id,note(title,subject)").eq("user_id", user.id).lte("next_due", jakartaToday()).order("next_due").order("created_at").limit(100);
     if (error) throw error;
     return NextResponse.json({ cards: data ?? [] });
   } catch (error) {
